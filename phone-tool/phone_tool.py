@@ -63,8 +63,10 @@ METADATA_PATH = os.path.join(DATA_DIR, "metadata.json")
 # is wrapped so a failure never crashes the tool, it just leaves that dataset
 # empty or falls back to whatever was already downloaded previously.
 SOURCES = {
-    "spam_txt": "https://raw.githubusercontent.com/telephone-scammers/scammer-lists/main/numbers.txt",
-    "spam_csv": "https://gitlab.com/phone-spam-report/phone-spam-report-public/-/raw/main/spam_numbers.csv",
+    # Both verified live and working (checked 2026-07-04): community-maintained,
+    # freely downloadable CSVs of real reported spam/robocall numbers.
+    "spam_txt": "https://raw.githubusercontent.com/jwoertink/blocked-numbers/master/list.csv",
+    "spam_csv": "https://raw.githubusercontent.com/Oros42/phone-blacklist/master/blacklist.csv",
     # The FTC/donotcall.gov registry is NOT available as a free bulk public
     # download — real DNC data requires a paid SAN (Subscription Account
     # Number) and is meant for telemarketers, not general lookup tools. There
@@ -72,7 +74,10 @@ SOURCES = {
     # transparent about this: we ship/maintain a small illustrative sample
     # file instead, and clearly label DNC results as based on that sample.
     "dnc_csv": None,
-    "rnd_txt": "https://raw.githubusercontent.com/Hyaxia/reassigned-phone-numbers/refs/heads/main/rnd_sample.txt",
+    # No free bulk public download of the real FCC Reassigned Numbers
+    # Database exists either (it requires a paid subscriber account at
+    # reassigned.us). Same honesty policy as DNC above: illustrative sample only.
+    "rnd_txt": None,
 }
 
 REQUEST_TIMEOUT = 15
@@ -169,7 +174,7 @@ def update_data(force: bool = False):
     # DNC has no free bulk source; always ensure a placeholder/sample exists.
     _write_placeholder_dnc()
 
-    ok_rnd = _download(SOURCES["rnd_txt"], RND_PATH)
+    ok_rnd = _download(SOURCES["rnd_txt"], RND_PATH) if SOURCES["rnd_txt"] else False
     if not ok_rnd:
         _write_placeholder_rnd_if_needed()
 
