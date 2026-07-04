@@ -332,6 +332,43 @@ class LookupResult:
     prepaid_postpaid: str = "N/A"
     ported: str = "N/A"
 
+    # --- Simple machine-readable mirrors of the above (booleans / plain values) ---
+    fraud_score_int: int = 0
+    is_spam: bool = False
+    is_voip: bool = False
+    is_prepaid: bool = False
+    is_active_guess: bool = True
+    is_reassigned: bool = False
+    is_dnc: bool = False
+
+    def to_simple_dict(self) -> dict:
+        """Flat, fully-populated JSON shape: booleans/numbers instead of
+        'N/A (...)' strings. active/prepaid are best-effort heuristics —
+        see README for why they can never be 100% certain offline."""
+        return {
+            "valid": self.valid,
+            "country": self.country if self.country != "N/A" else "",
+            "carrier": self.carrier if not self.carrier.startswith("N/A") else "",
+            "line_type": self.line_type,
+            "fraud_score": self.fraud_score_int,
+            "spam": self.is_spam,
+            "voip": self.is_voip,
+            "prepaid": self.is_prepaid,
+            "active": self.is_active_guess,
+            "reassigned": self.is_reassigned,
+            "dnc": self.is_dnc,
+            "city": self.city if self.city != "N/A" else "",
+            "region": self.region if self.region != "N/A" else "",
+        }
+
+
+PREPAID_CARRIER_KEYWORDS = [
+    "boost", "cricket", "metropcs", "metro by t-mobile", "tracfone",
+    "mint mobile", "straight talk", "simple mobile", "net10", "total wireless",
+    "h2o", "ultra mobile", "google fi", "visible", "red pocket", "consumer cellular",
+    "page plus", "virgin mobile", "lycamobile", "ptel", "safelink",
+]
+
 
 NUMBER_TYPE_NAMES = {
     phonenumbers.PhoneNumberType.FIXED_LINE: "Fixed Line",
@@ -395,14 +432,23 @@ def analyze_number(
         result.region = "N/A"
         result.city = "N/A"
 
-    # Prepaid/Postpaid — not determinable offline without a live HLR/network
-    # query or a carrier-provided database. Being explicit instead of guessing.
-    result.prepaid_postpaid = "N/A (not available from offline data)"
+    # Prepaid/Postpaid — no free offline database gives this directly, so we
+    # use a best-effort heuristic: match the carrier name against known
+    # prepaid-focused carrier brands. Not authoritative.
+    carrier_lower = (carrier_name or "").lower()
+    is_prepaid = any(kw in carrier_lower for kw in PREPAID_CARRIER_KEYWORDS)
+    result.prepaid_postpaid = (
+        "Likely PREPAID (heuristic: carrier name match)" if is_prepaid
+        else "Likely POSTPAID / unknown (heuristic: no prepaid-carrier match)"
+    )
 
     # Ported — explicitly not available for free, per spec
     result.ported = "N/A (portability data is not publicly available for free)"
 
-    # Active / Reachable — impossible without a live HLR query
+    # Active / Reachable — impossible to confirm without a live HLR query.
+    # We still surface a best-effort "active" boolean for the JSON output
+    # (valid format + not a known-reassigned/spam number), but the
+    # human-readable table always shows the honest "requires HLR" caveat.
     result.active_reachable = "N/A (requires HLR)"
 
     # DNC / DND (same US registry concept — DND ("Do Not Disturb") is often
@@ -419,6 +465,9 @@ def analyze_number(
     # Spam / Abuse
     is_spam = result.e164 in spam_set
     result.spam_abuse = "YES (found in local spam/scam list)" if is_spam else "NO (not found in local spam/scam list)"
+
+    is_voip = num_type == phonenumbers.PhoneNumberType.VOIP
+    is_active_guess = result.valid and not is_reassigned and not is_spam
 
     # Fraud score heuristic (0-100, higher = riskier)
     score = 0
@@ -457,6 +506,15 @@ def analyze_number(
     score = min(score, 100)
     result.fraud_score = f"{score}/100"
     result.fraud_reasons = reasons if reasons else ["no risk indicators found in local data"]
+
+    # Populate the simple/machine-readable mirror fields used by to_simple_dict()
+    result.fraud_score_int = score
+    result.is_spam = is_spam
+    result.is_voip = is_voip
+    result.is_prepaid = is_prepaid
+    result.is_active_guess = is_active_guess
+    result.is_reassigned = is_reassigned
+    result.is_dnc = is_dnc
 
     return result
 
@@ -543,7 +601,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--json",
         action="store_true",
-        help="Also print the result as JSON (in addition to the table).",
+        help="Also print the full raw result as JSON (in addition to the table).",
+    )
+    parser.add_argument(
+        "--no-simple-json",
+        action="store_true",
+        help="Suppress the flat simple-JSON block that is otherwise always printed after the table.",
     )
     return parser
 
@@ -578,8 +641,15 @@ def main(argv=None):
     result = analyze_number(args.number, spam_set, dnc_set, rnd_set)
     print_result_table(result)
 
+    if not args.no_simple_json:
+        print("Simple JSON (all fields populated):")
+        print(json.dumps(result.to_simple_dict(), indent=2))
+        print()
+
     if args.json:
-        print(json.dumps(result.__dict__, indent=2))
+        print("Full raw JSON:")
+        raw = {k: v for k, v in result.__dict__.items()}
+        print(json.dumps(raw, indent=2))
 
     return 0
 
