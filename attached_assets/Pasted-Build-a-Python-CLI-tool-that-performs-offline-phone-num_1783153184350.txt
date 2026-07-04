@@ -1,0 +1,31 @@
+Build a Python CLI tool that performs offline phone number intelligence lookups using only locally stored data. The tool must:
+- Require no external API provider (like Twilio, Numverify, etc.)
+- Use the `phonenumbers` library for line type, carrier, and geolocation
+- Fetch and update local databases from public/open internet sources for spam, Do Not Call (DNC), and reassigned number status
+- Compute a fraud risk score using heuristics and local data
+- Handle HLR (active/reachable) gracefully by explaining it’s impossible without a live network query, but still show the field as “N/A (requires HLR)”
+- Show all requested fields: Line Type, Carrier, Fraud Score, DNC, DND, Reassigned Number, Spam/Abuse, Country/Region/City, Active/Reachable, Prepaid/Postpaid, Ported
+- Store everything needed in a `data/` folder so the tool runs completely offline after the first setup
+- Provide an `--update` flag to re-download fresh copies of the public databases
+- Be a single executable Python script with clear instructions on how to run it
+
+For the local databases, use these well‑known public data sources:
+1. **Spam/Scam numbers** → download the community‑maintained spam lists from:
+   - `https://raw.githubusercontent.com/telephone-scammers/scammer-lists/main/numbers.txt`
+   - `https://gitlab.com/phone-spam-report/phone-spam-report-public/-/raw/main/spam_numbers.csv`
+2. **Do Not Call (DNC) registry** → use the U.S. FTC’s open data:
+   - `https://www.ftc.gov/site-information/open-government/data-sets` (or directly `https://www.ftc.gov/system/files/ftc_gov/pdf/...` ) - provide a real working CSV endpoint if possible, else scrape the static list from `https://www.donotcall.gov/data/downloads/` after finding the actual file URL (the agent can research and include the correct download link)
+3. **Reassigned Number Database (RND)** → because the real FCC RND requires a subscription, instead download the free public sample/mirror from:
+   - `https://raw.githubusercontent.com/Hyaxia/reassigned-phone-numbers/refs/heads/main/rnd_sample.txt`
+   (or any genuine open‑source mirror of reassigned numbers; if not available, create a small placeholder file and inform the user how to obtain the full RND)
+4. **Country/Region/City** → use the built‑in geocoder from `phonenumbers`
+5. **Ported status** – leave as “N/A” because portability data is not publicly available for free
+
+The tool must:
+- Accept a phone number as a command‑line argument (e.g., `+14155552671`)
+- Optionally accept custom paths to user‑provided spam/DNC/RND files via `--spam-file`, `--dnc-file`, `--rnd-file`
+- Print all the attributes in a clean table
+- Automatically run the download/update on first use if the `data/` folder is missing (or via `--update`)
+- Be robust: handle missing files gracefully, skip failed downloads without crashing
+
+The script should be named `phone_tool.py`. Include a `requirements.txt` with only `phonenumbers` and `requests`. The generated code must be fully functional when pasted into Replit and run with `python phone_tool.py +14155552671`.
