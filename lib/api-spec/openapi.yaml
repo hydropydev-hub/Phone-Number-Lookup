@@ -10,6 +10,10 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: phone
+    description: Offline phone number intelligence lookups
+  - name: admin
+    description: API key administration
 paths:
   /healthz:
     get:
@@ -24,7 +28,136 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /phone/lookup:
+    get:
+      operationId: phoneLookup
+      tags: [phone]
+      summary: Look up phone number intelligence
+      description: >
+        Runs an offline phone number intelligence lookup (line type, carrier,
+        geolocation, fraud score, spam/DNC/reassigned checks). Requires an
+        API key in the X-API-Key header.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: number
+          in: query
+          required: true
+          schema:
+            type: string
+          example: "+14155552671"
+          description: Phone number in international format
+      responses:
+        "200":
+          description: Lookup result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhoneLookupResult"
+        "400":
+          description: Missing or invalid number parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /admin/keys:
+    post:
+      operationId: createApiKey
+      tags: [admin]
+      summary: Create a new API key
+      description: Requires the X-Admin-Secret header to match the server's ADMIN_API_SECRET.
+      security:
+        - AdminSecretAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateApiKeyRequest"
+      responses:
+        "201":
+          description: Created API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyRecord"
+        "401":
+          description: Invalid admin secret
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    get:
+      operationId: listApiKeys
+      tags: [admin]
+      summary: List all API keys
+      description: Requires the X-Admin-Secret header to match the server's ADMIN_API_SECRET.
+      security:
+        - AdminSecretAuth: []
+      responses:
+        "200":
+          description: List of API keys
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiKeyRecord"
+        "401":
+          description: Invalid admin secret
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /admin/keys/{id}/revoke:
+    post:
+      operationId: revokeApiKey
+      tags: [admin]
+      summary: Revoke an API key
+      description: Requires the X-Admin-Secret header to match the server's ADMIN_API_SECRET.
+      security:
+        - AdminSecretAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Revoked API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyRecord"
+        "404":
+          description: API key not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Invalid admin secret
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+    AdminSecretAuth:
+      type: apiKey
+      in: header
+      name: X-Admin-Secret
   schemas:
     HealthStatus:
       type: object
@@ -33,4 +166,87 @@ components:
           type: string
       required:
         - status
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+    PhoneLookupResult:
+      type: object
+      properties:
+        valid:
+          type: boolean
+        country:
+          type: string
+        carrier:
+          type: string
+        line_type:
+          type: string
+        fraud_score:
+          type: number
+        spam:
+          type: boolean
+        voip:
+          type: boolean
+        prepaid:
+          type: boolean
+        active:
+          type: boolean
+        reassigned:
+          type: boolean
+        dnc:
+          type: boolean
+        city:
+          type: string
+        region:
+          type: string
+      required:
+        - valid
+        - country
+        - carrier
+        - line_type
+        - fraud_score
+        - spam
+        - voip
+        - prepaid
+        - active
+        - reassigned
+        - dnc
+        - city
+        - region
+    CreateApiKeyRequest:
+      type: object
+      properties:
+        label:
+          type: string
+          description: A human-readable label for who/what this key is for
+      required:
+        - label
+    ApiKeyRecord:
+      type: object
+      properties:
+        id:
+          type: integer
+        key:
+          type: string
+        label:
+          type: string
+        active:
+          type: boolean
+        requestCount:
+          type: integer
+        createdAt:
+          type: string
+        lastUsedAt:
+          type: string
+          nullable: true
+      required:
+        - id
+        - key
+        - label
+        - active
+        - requestCount
+        - createdAt
 

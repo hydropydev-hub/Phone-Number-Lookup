@@ -608,6 +608,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Suppress the flat simple-JSON block that is otherwise always printed after the table.",
     )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Machine mode: suppress the table and all log lines, print ONLY the single-line simple JSON result. For use by other programs (e.g. an API server) wrapping this script.",
+    )
     return parser
 
 
@@ -615,17 +620,34 @@ def main(argv=None):
     parser = build_arg_parser()
     args = parser.parse_args(argv)
 
+    quiet = args.quiet
+
+    def qprint(*a, **kw):
+        if not quiet:
+            print(*a, **kw)
+
     if args.update:
-        update_data(force=True)
+        qprint("Updating local data...")
+        # In quiet mode we still allow --update, but swallow its normal chatter.
+        if quiet:
+            _run_update_silently()
+        else:
+            update_data(force=True)
     elif data_is_missing():
-        print("No local data found — running first-time setup...\n")
-        update_data(force=True)
+        qprint("No local data found — running first-time setup...\n")
+        if quiet:
+            _run_update_silently()
+        else:
+            update_data(force=True)
 
     if not args.number:
         if args.update:
-            print("Data update finished. Provide a phone number to run a lookup, e.g.:")
-            print("  python phone_tool.py +14155552671")
+            qprint("Data update finished. Provide a phone number to run a lookup, e.g.:")
+            qprint("  python phone_tool.py +14155552671")
             return 0
+        if quiet:
+            print(json.dumps({"error": "no number provided"}))
+            return 1
         parser.print_help()
         return 1
 
@@ -633,12 +655,17 @@ def main(argv=None):
     dnc_set = load_dnc_numbers(DNC_PATH, args.dnc_file)
     rnd_set = load_rnd_numbers(RND_PATH, args.rnd_file)
 
-    print(
+    qprint(
         f"Loaded local datasets — spam: {len(spam_set)} numbers, "
         f"DNC: {len(dnc_set)} numbers, RND: {len(rnd_set)} numbers."
     )
 
     result = analyze_number(args.number, spam_set, dnc_set, rnd_set)
+
+    if quiet:
+        print(json.dumps(result.to_simple_dict()))
+        return 0
+
     print_result_table(result)
 
     if not args.no_simple_json:
@@ -652,6 +679,15 @@ def main(argv=None):
         print(json.dumps(raw, indent=2))
 
     return 0
+
+
+def _run_update_silently():
+    """Same as update_data() but with stdout suppressed, for --quiet mode."""
+    import contextlib
+
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        update_data(force=True)
 
 
 if __name__ == "__main__":
